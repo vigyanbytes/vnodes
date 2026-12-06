@@ -31,7 +31,7 @@ class NodeSchemaFileTests(unittest.TestCase):
     def test_standalone_node_schema_is_versioned_2020_12(self):
         s = json.loads(NODE_SCHEMA.read_text())
         self.assertEqual(s["$schema"], "https://json-schema.org/draft/2020-12/schema")
-        self.assertEqual(s["x-schema-version"], "2.1")
+        self.assertEqual(s["x-schema-version"], "2.2")  # $id keeps the 2.1 URN (stable)
         self.assertIn("2.1", s["$id"])
         self.assertEqual(s["type"], "object")
 

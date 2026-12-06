@@ -36,6 +36,9 @@ card and verifies the signature against the host key before proposing anything. 
 vnodes writes `card.node_id`, `card.host_key_sha256`, `card.approved_at`, `card.approved_by` into the node
 (trust on first use, with a human in the loop). After that, a card that verifies against the recorded host key
 may propose `addresses.*` refreshes; a card with a different key is a new node, never an update.
+Addresses are hints (v2.2 `addresses.interfaces[]`): a verified card may refresh them, but a refresh that would
+give two nodes one IPv4 or MAC is rejected by the fleet rules, so a DHCP collision is surfaced to the admin
+instead of silently re-pointing a name at the wrong machine.
 
 ## Path 1: mDNS on the LAN (homes, small offices)
 
