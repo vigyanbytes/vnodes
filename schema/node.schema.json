@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:vigyan-nodes:schema:node:2.1",
-  "x-schema-version": "2.1",
+  "x-schema-version": "2.2",
   "title": "vnodes node record (schema v2.1)",
   "description": "One machine, as every source describes it: an admin by hand (vnodes add), an enrolment kit run on the node, a capability probe, and later discovery. All of them emit THIS record. Other projects may vendor this file byte-for-byte and reference it by this $id, which pins the version. The inventory (nodes.schema.json) additionally requires status, admin_group and provenance, which vnodes writes. Never holds keys, tokens or passwords. 2.1 is additive over 2.0: every 2.0 node is a valid 2.1 node.",
   "type": "object",
@@ -86,7 +86,7 @@
       "items": {
         "$ref": "#/$defs/role"
       },
-      "description": "What the node does in the fleet. Consumers resolve a role to its holders (see docs/CONSUMERS.md)."
+      "description": "What the node does in the fleet. Consumers resolve a role to its holders (see docs/CONSUMERS.md). kvm.server / kvm.client (v2.2): keyboard/mouse sharing; clients dial the kvm.server holder by name."
     },
     "primary_for": {
       "type": "array",
@@ -126,7 +126,7 @@
     "addresses": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Names preferred; IPs optional. No discovery fills these in this phase.",
+      "description": "Names preferred; IPs are hints. Reach order for consumers: mdns_name, lan_name, tailnet_name, public_name (see docs/CONSUMERS.md). v2.2 adds mdns_name and interfaces.",
       "properties": {
         "lan_name": {
           "$ref": "#/$defs/hostname"
@@ -142,6 +142,17 @@
         },
         "public_name": {
           "$ref": "#/$defs/hostname"
+        },
+        "mdns_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{0,62}\\.local$",
+          "description": "Multicast DNS name (RFC 6762), e.g. host.local. Follows the node across interfaces and DHCP leases."
+        },
+        "interfaces": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/interface"
+          }
         }
       }
     },
@@ -365,7 +376,9 @@
         "web.prod",
         "client",
         "control.plane",
-        "memory.store"
+        "memory.store",
+        "kvm.server",
+        "kvm.client"
       ]
     },
     "ipv4": {
@@ -412,6 +425,42 @@
           "type": "string",
           "pattern": "^[0-9a-f]{64}$",
           "description": "kit: sha256 of the enrolment request file the record came from."
+        }
+      }
+    },
+    "mac": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{2}(:[0-9a-f]{2}){5}$"
+    },
+    "interface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ipv4"
+      ],
+      "description": "One LAN interface of the node (v2.2). A machine with several (Wi-Fi + dock) has several entries; order = preference. IPs are hints: identity is the host key, reach is by name.",
+      "properties": {
+        "nic": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mac": {
+          "$ref": "#/$defs/mac"
+        },
+        "ipv4": {
+          "$ref": "#/$defs/ipv4"
+        },
+        "kind": {
+          "enum": [
+            "wired",
+            "wifi",
+            "dock",
+            "virtual"
+          ]
+        },
+        "reserved": {
+          "type": "boolean",
+          "description": "true = DHCP reservation for this MAC on the router (stable)."
         }
       }
     }

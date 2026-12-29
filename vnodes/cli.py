@@ -116,7 +116,7 @@ def parser():
     s = sub.add_parser("plans", help="list plans"); s.add_argument("--all", action="store_true")
     s = sub.add_parser("show-plan", help="print a plan"); s.add_argument("plan_id")
     s = sub.add_parser("export", help="read-only export for consumers")
-    s.add_argument("--format", choices=["json", "env"], required=True)
+    s.add_argument("--format", choices=["json", "env", "reach", "hosts"], required=True)
     s.add_argument("--all", action="store_true", help="include retired nodes")
     s.add_argument("--file", help="read this inventory file instead of the repo's nodes.json")
     s.add_argument("--require-version", type=int, help="exit 3 unless the file's schema version is this")
@@ -187,6 +187,21 @@ def export(doc, fmt, include_retired, src):
     if fmt == "json":
         print(json.dumps({"version": doc["version"], "nodes": nodes}, indent=2, ensure_ascii=False))
         return
+    if fmt == "reach":
+        print(json.dumps({"version": doc["version"], "nodes": {n["id"]: schema.reach(n) for n in nodes}},
+                         indent=2, ensure_ascii=False))
+        return
+    if fmt == "hosts":
+        # /etc/hosts fallback for tools that do not speak mDNS: one line per LAN IP, preferred first.
+        # Order matters: clients that try only the first address (e.g. synergy-core) get the reserved one.
+        out = [f"# vnodes export --format hosts (schema {doc['version']}) from {src}; do not edit by hand"]
+        for n in nodes:
+            if n.get("ssh") == "local":
+                continue
+            for ip in schema.reach(n)["lan_ipv4"]:
+                out.append(f"{ip}\t{n['name']}")
+        print("\n".join(out))
+        return
     q = shlex.quote
     out = [f"VNODES_SCHEMA_VERSION={doc['version']}", f"VNODES_FILE={q(str(src))}",
            f"VNODES_IDS={q(' '.join(n['id'] for n in nodes))}"]
@@ -198,9 +213,13 @@ def export(doc, fmt, include_retired, src):
         for f in ("shell", "owner"):
             if n.get(f):
                 vals[f.upper()] = n[f]
-        for f in ("lan_name", "lan_ipv4", "tailnet_name", "tailnet_ipv4", "public_name"):
+        for f in ("mdns_name", "lan_name", "lan_ipv4", "tailnet_name", "tailnet_ipv4", "public_name"):
             if a.get(f):
                 vals[f.upper()] = a[f]
+        r = schema.reach(n)
+        vals["REACH"] = r["names"][0] if r["names"] else _host(n)
+        if r["lan_ipv4"]:
+            vals["LAN_IPV4_ALL"] = " ".join(r["lan_ipv4"])
         out += [f"{k}_{name}={q(str(v))}" for name, v in vals.items()]
     active = [n for n in nodes if n.get("status") == "active"]
     roles = sorted({r for n in active for r in (n.get("roles") or [])})
