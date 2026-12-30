@@ -7,3 +7,4 @@ __pycache__/
 /changes.jsonl
 /vnodes.config.json
 /plans/
+.pytest_cache/
