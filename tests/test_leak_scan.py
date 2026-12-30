@@ -27,13 +27,16 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SKIP_DIRS = {".git", "__pycache__"}
+SKIP_DIRS = {".git", "__pycache__", ".pytest_cache"}   # local caches, never committed
 BINARY = re.compile(r"\.(png|jpg|jpeg|gif|ico|pdf|zip|gz|tgz|pyc)$", re.I)
 
 # The published schema identifiers are fixed by the schema contract and are the only allowed occurrences of
 # the project's original name. They are removed before scanning; nothing else is exempt.
 ALLOWED_LITERALS = ("urn:vigyan-nodes:schema:node:2.1", "urn:vigyan-nodes:schema:nodes:2.1")
 
+# GitHub's own merge-commit subject names the organisation the repository lives under (public by definition);
+# only that exact line is skipped, the merge message body is still scanned. Prefer "Squash and merge".
+GITHUB_MERGE = re.compile(r"^\s*Merge pull request #\d+ from [A-Za-z0-9-]+/[A-Za-z0-9._/-]+\s*$")
 IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 MAC = re.compile(r"\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b", re.I)
 URL_HOST = re.compile(r"\b[a-z][a-z0-9+.-]*://(?:[^/@\s\"'`]+@)?([a-z0-9.-]+|\[[0-9a-f:]+\])", re.I)
@@ -294,7 +297,8 @@ class LeakScanTests(unittest.TestCase):
             self.skipTest("no git history yet")
         # removed lines ("-") are in no tree but stay in history, so they ARE scanned; only "---" headers and
         # the required attribution trailers are skipped
-        lines = [l for l in r.stdout.splitlines() if not l.startswith("--- ") and not TRAILER.match(l)]
+        lines = [l for l in r.stdout.splitlines()
+                 if not l.startswith("--- ") and not TRAILER.match(l) and not GITHUB_MERGE.match(l)]
         self.assertEqual(sorted(set(scan_text("(history)", "\n".join(lines), FORB))), [])
 
     def test_rules_catch_synthetic_leaks(self):
@@ -318,6 +322,11 @@ class LeakScanTests(unittest.TestCase):
         self.assertTrue(hit(f"url https://{'intranet'}.corp.internal/x"))
         self.assertFalse(hit("url https://www.example.com and http://127.0.0.1:4000 and 192.0.2.10 mac 02:00:5e:00:53:11"))
         self.assertFalse(hit(ALLOWED_LITERALS[0]))
+
+    def test_only_the_github_merge_subject_is_skipped(self):
+        self.assertTrue(GITHUB_MERGE.match("    Merge pull request #1 from someorg/feat/x"))
+        self.assertFalse(GITHUB_MERGE.match("    Merge pull request #1 from someorg/feat/x and a leak"))
+        self.assertFalse(GITHUB_MERGE.match("    merged by hand from someorg/feat/x"))
 
 
 if __name__ == "__main__":

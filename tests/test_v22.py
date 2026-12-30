@@ -54,6 +54,23 @@ class V22SchemaTests(unittest.TestCase):
         n["addresses"]["mdns_name"] = "laptop-1.lan"
         self.assertTrue(any("mdns_name" in e for e in errors(doc(n))))
 
+    def test_interface_needs_its_mac(self):
+        """The MAC identifies the interface; a name-to-address consumer can accept answers only from it."""
+        n = copy.deepcopy(LAPTOP)
+        del n["addresses"]["interfaces"][0]["mac"]
+        self.assertTrue(any("mac" in e for e in errors(doc(n))), errors(doc(n)))
+
+    def test_interface_address_is_optional(self):
+        """Addresses go stale when the network changes: a MAC alone is a valid interface, and exports cope."""
+        n = copy.deepcopy(LAPTOP)
+        for i in n["addresses"]["interfaces"]:
+            del i["ipv4"]
+            del i["reserved"]
+        self.assertEqual(errors(doc(n)), [])
+        r = schema.reach(schema.export_node(n))
+        self.assertEqual(r["lan_ipv4"], [])
+        self.assertEqual(r["names"][0], "laptop-1.local")
+
     def test_kvm_roles_accepted(self):
         self.assertEqual(errors(doc(node("a", roles=["kvm.server"], primary_for=["kvm.server"]),
                                     node("b", roles=["kvm.client"]))), [])
